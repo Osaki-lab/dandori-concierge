@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>段取りコンシェルジュ</title>
+<meta name="description" content="やることを貼ると「人に渡すもの／自分で仕上げるもの／帰りにやるもの」に分けて、時間割の空きコマに当てはめた1日の段取り表を作るアプリ。データはこの端末の中だけ。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f5f3fa; --card:#ffffff; --ink:#2c2840; --sub:#6e6987; --line:#e2deef; --soft:#eeeaf7;
+  --gold:#c9972e; --navy:#3b3f8f;
+  --pass:#3d8bfd; --make:#8a5cf0; --home:#2fae74; --busy:#c9c4d8;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#17151f; --card:#221f2d; --ink:#efecf7; --sub:#a9a3bf; --line:#363149; --soft:#2b2739; --busy:#4a4560; }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Zen Maru Gothic",system-ui,sans-serif;line-height:1.6}
+main{max-width:860px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:1.4rem;margin:0;font-weight:900}
+h1 small{display:block;font-size:.75rem;color:var(--sub);font-weight:500}
+h2{font-size:1rem;margin:0 0 8px}
+button{font:inherit;cursor:pointer;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 13px}
+button.main{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:700}
+button.small{padding:3px 9px;font-size:.82rem;border-radius:9px}
+textarea,input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 9px}
+textarea{width:100%;min-height:170px;resize:vertical;line-height:1.55}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin-bottom:12px}
+.muted{color:var(--sub);font-size:.85rem}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.hero{display:flex;gap:12px;align-items:center;margin:4px 0 14px}
+#kun{width:100px;height:96px;flex:none}
+.bubble{position:relative;background:var(--soft);border-radius:16px;padding:10px 14px;font-weight:700;flex:1}
+.bubble::before{content:"";position:absolute;left:-8px;top:50%;margin-top:-8px;border:8px solid transparent;border-right-color:var(--soft);border-left:0}
+.ring{animation:ring .5s}
+@keyframes ring{20%{transform:rotate(-6deg)}40%{transform:rotate(6deg)}60%{transform:rotate(-3deg)}80%{transform:rotate(2deg)}}
+
+.cats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.cats div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;text-align:center}
+.cats b{display:block;font-size:1.5rem;line-height:1.2}
+.cats .pass b{color:var(--pass)} .cats .make b{color:var(--make)} .cats .home b{color:var(--home)}
+
+.task{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line);flex-wrap:wrap}
+.task .t{flex:1;min-width:10em;word-break:break-all}
+.chip{border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700;color:#fff;border:0}
+.chip.pass{background:var(--pass)} .chip.make{background:var(--make)} .chip.home{background:var(--home)}
+.task input[type=number]{width:4.6em}
+.urgent{color:#e8633a;font-weight:900}
+
+.slot{display:grid;grid-template-columns:88px 1fr;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.slot .when{font-variant-numeric:tabular-nums;font-size:.85rem;color:var(--sub)}
+.slot .when b{display:block;color:var(--ink);font-size:.95rem}
+.slot.busy .body{color:var(--sub)}
+.slot.busy{opacity:.75}
+.item{display:flex;gap:8px;align-items:flex-start;border-left:5px solid var(--line);background:var(--soft);border-radius:10px;padding:5px 9px;margin-bottom:5px}
+.item.pass{border-left-color:var(--pass)} .item.make{border-left-color:var(--make)} .item.home{border-left-color:var(--home)}
+.item.done{opacity:.5;text-decoration:line-through}
+.item .tm{font-variant-numeric:tabular-nums;font-size:.8rem;color:var(--sub);white-space:nowrap}
+.free{font-size:.78rem;color:var(--sub)}
+.over .item{border-left-color:#e8633a}
+
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+td{padding:4px 4px;border-bottom:1px solid var(--line)}
+td input[type=time]{width:6.6em}
+td input[type=text]{width:7em}
+
+.tabs{display:flex;gap:6px;margin:4px 0 10px;flex-wrap:wrap}
+.tabs button{border-radius:999px}
+.tabs button.sel{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+section.pane{display:none} section.pane.sel{display:block}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:999px;font-weight:700;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+.toast.show{opacity:1}
+footer{text-align:center;color:var(--sub);font-size:.8rem;margin-top:24px}
+@media (max-width:480px){ .slot{grid-template-columns:58px 1fr;gap:6px} .slot .when{font-size:.75rem} .item{flex-wrap:wrap;gap:2px 8px} .item .tm{order:-1;width:100%} }
+</style>
+</head>
+<body>
+<main>
+  <div class="hero">
+    <svg id="kun" viewBox="0 0 100 96" aria-hidden="true">
+      <!-- 呼び鈴のからだ -->
+      <rect x="47" y="8" width="6" height="10" rx="2" fill="#c9972e"/>
+      <circle cx="50" cy="8" r="5" fill="#e8c062" stroke="#a87b1f" stroke-width="2"/>
+      <path d="M14 66 Q14 18 50 18 Q86 18 86 66 Z" fill="#e8c062" stroke="#a87b1f" stroke-width="3"/>
+      <path d="M26 40 Q32 26 46 24" stroke="#fff6d8" stroke-width="5" fill="none" stroke-linecap="round" opacity=".8"/>
+      <rect x="6" y="64" width="88" height="12" rx="6" fill="#3b3f8f"/>
+      <rect x="18" y="76" width="64" height="10" rx="4" fill="#2c2f6e"/>
+      <!-- 顔 -->
+      <circle cx="38" cy="46" r="4" fill="#2c2840"/><circle cx="62" cy="46" r="4" fill="#2c2840"/>
+      <circle cx="39.4" cy="44.6" r="1.3" fill="#fff"/><circle cx="63.4" cy="44.6" r="1.3" fill="#fff"/>
+      <ellipse cx="31" cy="54" rx="5" ry="3" fill="#f39a8a" opacity=".7"/><ellipse cx="69" cy="54" rx="5" ry="3" fill="#f39a8a" opacity=".7"/>
+      <path d="M44 54 q6 6 12 0" stroke="#2c2840" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+      <!-- 蝶ネクタイ -->
+      <path d="M50 70 L38 64 L38 76 Z M50 70 L62 64 L62 76 Z" fill="#e8633a"/>
+      <circle cx="50" cy="70" r="3" fill="#c94a24"/>
+    </svg>
+    <div class="bubble" id="say">いらっしゃいませ。本日のやることを、お預かりします🛎️</div>
+  </div>
+  <h1>段取りコンシェルジュ<small>やることを貼る → 「渡す・仕上げる・帰りに」に分けて、空きコマに当てはめた段取り表に</small></h1>
+
+  <div class="tabs" style="margin-top:12px">
+    <button class="sel" data-pane="plan">きょうの段取り</button>
+    <button data-pane="setting">時間割の設定</button>
+  </div>
+
+  <section class="pane sel" id="pane-plan">
+    <div class="card">
+      <h2>やることを貼る</h2>
+      <textarea id="src" placeholder="1行に1つ。メモやToDoアプリからそのまま貼ってOK（「- [ ]」や「・」はとります）&#10;例）&#10;・学年だよりを学年主任に渡す&#10;・成績の入力を仕上げる（45分）&#10;・帰りに郵便局で切手を買う&#10;・！調査書を校長に回す"></textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="main" id="goBtn">🛎️ 段取りを組む</button>
+        <button id="sampleBtn">見本を入れる</button>
+        <button id="clearBtn">空にする</button>
+      </div>
+      <p class="muted" style="margin:6px 0 0">「（30分）」のように書くと、かかる時間として使います。行の先頭に「！」か「急ぎ」があると先に入れます。</p>
+    </div>
+
+    <div id="result" style="display:none">
+      <div class="cats">
+        <div class="pass"><b id="nPass">0</b>人に渡す</div>
+        <div class="make"><b id="nMake">0</b>自分で仕上げる</div>
+        <div class="home"><b id="nHome">0</b>帰りにやる</div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between"><h2 style="margin:0">仕分け</h2><span class="muted">色のボタンで分け方を、数字で時間を直せます</span></div>
+        <div id="tasks"></div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <h2 style="margin:0">きょうの段取り表</h2>
+          <div class="row"><button class="small" id="copyBtn">文字でコピー</button><button class="small" id="printBtn">印刷</button></div>
+        </div>
+        <div id="timeline" style="margin-top:6px"></div>
+        <div id="overflow"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="pane" id="pane-setting">
+    <div class="card">
+      <h2>1日の時間わり</h2>
+      <p class="muted" style="margin-top:0">それぞれの時間を「予定あり（使わない）／空き／朝の渡す時間／帰り」から選びます。人に渡すものは朝に、仕上げるものは空きに、帰りにやるものは帰りに入ります。</p>
+      <div style="overflow-x:auto"><table id="slots"></table></div>
+      <div class="row" style="margin-top:8px">
+        <button id="addSlot">行を足す</button>
+        <button id="resetSlots">はじめの形にもどす</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>分け方の言葉</h2>
+      <p class="muted" style="margin-top:0">この言葉が入っていると、その仲間に分けます（読点「、」で区切る）。どれにも当たらないものは「自分で仕上げる」になります。</p>
+      <label class="muted">人に渡す</label><input id="kwPass" style="width:100%;margin-bottom:6px">
+      <label class="muted">帰りにやる</label><input id="kwHome" style="width:100%;margin-bottom:6px">
+      <div class="row"><span class="muted">決まった時間がないときの目安（分）</span>
+        渡す <input type="number" id="dPass" min="1" style="width:4.6em">
+        仕上げ <input type="number" id="dMake" min="1" style="width:4.6em">
+        帰り <input type="number" id="dHome" min="1" style="width:4.6em">
+      </div>
+    </div>
+  </section>
+
+  <footer>© 2026 理科室にいるけど</footer>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const KEY = "dandori-concierge-v1";
+const CAT = { pass:"人に渡す", make:"自分で仕上げる", home:"帰りにやる" };
+const KIND = { busy:"予定あり（使わない）", free:"空き", morning:"朝の渡す時間", home:"帰り" };
+const DEFAULT_SLOTS = [
+  {name:"朝", from:"08:10", to:"08:40", kind:"morning"},
+  {name:"1限", from:"08:50", to:"09:35", kind:"busy"},
+  {name:"2限", from:"09:45", to:"10:30", kind:"free"},
+  {name:"3限", from:"10:45", to:"11:30", kind:"busy"},
+  {name:"4限", from:"11:40", to:"12:25", kind:"free"},
+  {name:"昼休み", from:"12:25", to:"13:10", kind:"busy"},
+  {name:"5限", from:"13:15", to:"14:00", kind:"busy"},
+  {name:"6限", from:"14:10", to:"14:55", kind:"free"},
+  {name:"放課後", from:"15:30", to:"17:00", kind:"free"},
+  {name:"帰り", from:"17:15", to:"18:00", kind:"home"},
+];
+const DEFAULT_KW = {
+  pass:"渡す、わたす、提出、送る、送付、返信、返事、連絡、依頼、共有、回す、回覧、配る、配布、届ける、報告、確認してもらう、見てもらう、相談、お願い、メール、電話、伝える",
+  home:"帰り、帰りに、買う、買い物、郵便、ポスト、投函、銀行、ATM、コンビニ、受け取り、受取、寄る、持ち帰り、返却、クリーニング、薬局、ガソリン"
+};
+let st = { src:"", tasks:[], slots:DEFAULT_SLOTS.map(s=>({...s})), kw:{...DEFAULT_KW}, dur:{pass:10, make:30, home:15}, done:{} };
+
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(e){} }
+function load(){ try{ const d=JSON.parse(localStorage.getItem(KEY)||"null"); if(d) st={...st, ...d}; }catch(e){} }
+const uid = () => Math.random().toString(36).slice(2,9);
+const pad = n => String(n).padStart(2,"0");
+const toM = s => { const [h,m]=s.split(":").map(Number); return h*60+m; };
+const toS = m => `${pad(Math.floor(m/60))}:${pad(m%60)}`;
+function esc(s){ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function say(t){ $("#say").textContent=t; const k=$("#kun"); k.classList.remove("ring"); void k.offsetWidth; k.classList.add("ring"); }
+function toast(t){ const el=$("#toast"); el.textContent=t; el.classList.add("show"); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove("show"),1600); }
+
+/* ---------- 仕分け ---------- */
+const words = s => s.split(/[、,，\s]+/).map(x=>x.trim()).filter(Boolean);
+function classify(text){
+  const hit = k => words(st.kw[k]).find(w=>text.includes(w));
+  const h=hit("home"), p=hit("pass");
+  if(h) return {cat:"home", why:h};
+  if(p) return {cat:"pass", why:p};
+  return {cat:"make", why:""};
+}
+function parse(src){
+  const out=[];
+  for(let line of src.split(/\n/)){
+    line=line.replace(/^\s*(?:[-*・●○◯□■☐✓✔]|\d+[.)．、]|- \[[ xX]\])\s*/,"").replace(/^\[[ xX]\]\s*/,"").trim();
+    if(!line) continue;
+    let urgent=false;
+    if(/^[!！]|急ぎ|至急|大至急/.test(line)){ urgent=true; line=line.replace(/^[!！]+\s*/,""); }
+    let min=null;
+    const m=line.match(/[（(]\s*(\d+(?:\.\d+)?)\s*(分|min|時間|h)\s*[)）]/i);
+    if(m){ min=Math.round(parseFloat(m[1])*(/時間|h/i.test(m[2])?60:1)); line=line.replace(m[0],"").trim(); }
+    const c=classify(line);
+    out.push({id:uid(), text:line, cat:c.cat, why:c.why, min:min ?? st.dur[c.cat], setMin:min!=null, urgent});
+  }
+  return out;
+}
+
+/* ---------- 当てはめ ---------- */
+function schedule(){
+  const slots=st.slots.map((s,i)=>({...s, i, start:toM(s.from), end:toM(s.to), cur:toM(s.from), items:[]})).filter(s=>s.end>s.start);
+  const order = t => (t.urgent?0:1);
+  const queue = k => st.tasks.filter(t=>t.cat===k).sort((a,b)=>order(a)-order(b));
+  const over=[];
+  const put = (t, kinds) => {
+    const cand = kinds.flatMap(k=>slots.filter(s=>s.kind===k));
+    // 1) まるごと入るところがあれば、そこへ（細切れにしない）
+    const whole = cand.find(s=>s.end-s.cur>=t.min);
+    if(whole){ whole.items.push({t, from:whole.cur, to:whole.cur+t.min}); whole.cur+=t.min; return; }
+    // 2) 入らない長い作業だけ、15分以上あいている所に分けて入れる
+    let left=t.min; const pieces=[];
+    for(const s of cand){
+      if(left<=0) break;
+      const room=s.end-s.cur; if(room<15) continue;
+      const use=Math.min(room,left);
+      const it={t, from:s.cur, to:s.cur+use}; s.items.push(it); pieces.push(it);
+      s.cur+=use; left-=use;
+    }
+    if(pieces.length>1) pieces.forEach((it,i)=>it.part=`${i+1}/${pieces.length}`);
+    if(left>0) over.push({t, left});
+  };
+  queue("pass").forEach(t=>put(t,["morning","free"]));
+  queue("make").forEach(t=>put(t,["free"]));
+  queue("home").forEach(t=>put(t,["home","free"]));
+  return {slots, over};
+}
+
+/* ---------- 画面 ---------- */
+function renderTasks(){
+  const box=$("#tasks"); box.innerHTML="";
+  for(const t of st.tasks){
+    const row=document.createElement("div"); row.className="task";
+    row.innerHTML=`<button class="chip ${t.cat}" title="押すと分け方が変わります">${CAT[t.cat]}</button>
+      <span class="t">${t.urgent?'<span class="urgent">急ぎ </span>':""}${esc(t.text)}${t.why?` <span class="muted">（「${esc(t.why)}」で判断）</span>`:""}</span>
+      <span class="row" style="gap:4px"><input type="number" min="5" step="5" value="${t.min}">分<button class="small" title="消す">✕</button></span>`;
+    const [chip,del]=row.querySelectorAll("button");
+    chip.onclick=()=>{ const order=["pass","make","home"]; t.cat=order[(order.indexOf(t.cat)+1)%3]; t.why=""; if(!t.setMin) t.min=st.dur[t.cat]; save(); render(); };
+    row.querySelector("input").onchange=e=>{ const v=parseInt(e.target.value,10); if(v>0){ t.min=v; t.setMin=true; save(); render(); } };
+    del.onclick=()=>{ st.tasks=st.tasks.filter(x=>x!==t); save(); render(); };
+    box.appendChild(row);
+  }
+}
+function renderTimeline(){
+  const {slots, over}=schedule();
+  const tl=$("#timeline"); tl.innerHTML="";
+  for(const s of slots){
+    const div=document.createElement("div"); div.className="slot"+(s.kind==="busy"?" busy":"");
+    const freeLeft=s.end-s.cur;
+    let body="";
+    if(s.kind==="busy") body=`<span class="muted">予定あり</span>`;
+    else{
+      body=s.items.map(it=>{
+        const key=it.t.id+"-"+it.from; const dn=st.done[key];
+        return `<label class="item ${it.t.cat}${dn?" done":""}"><input type="checkbox" data-k="${key}" ${dn?"checked":""}>
+          <span style="flex:1">${it.t.urgent?'<span class="urgent">急ぎ </span>':""}${esc(it.t.text)}${it.part?` <span class="muted">（${it.part}）</span>`:""}</span>
+          <span class="tm">${toS(it.from)}〜${toS(it.to)}</span></label>`;
+      }).join("") || `<span class="free">（まだ何も入っていません）</span>`;
+      if(s.items.length && freeLeft>=5) body+=`<div class="free">あと${freeLeft}分あいています</div>`;
+    }
+    div.innerHTML=`<div class="when"><b>${esc(s.name)}</b>${s.from}〜${s.to}</div><div class="body">${body}</div>`;
+    tl.appendChild(div);
+  }
+  tl.querySelectorAll("input[type=checkbox]").forEach(cb=>cb.onchange=()=>{ st.done[cb.dataset.k]=cb.checked; save(); renderTimeline(); if(cb.checked) say("かしこまりました。ひとつ片づきましたね✨"); });
+  const ov=$("#overflow");
+  ov.innerHTML = over.length ? `<div class="over" style="margin-top:10px"><h2 style="color:#e8633a">きょうは入りきりません（${over.length}件）</h2>
+    ${over.map(o=>`<div class="item ${o.t.cat}"><span style="flex:1">${esc(o.t.text)}</span><span class="tm">のこり${o.left}分</span></div>`).join("")}
+    <p class="muted" style="margin:4px 0 0">時間を短くするか、明日にまわすか、時間割の「空き」を増やしてください。</p></div>` : "";
+  return over;
+}
+function render(){
+  if(!st.tasks.length){ $("#result").style.display="none"; return; }
+  $("#result").style.display="";
+  ["pass","make","home"].forEach(k=>$("#n"+k[0].toUpperCase()+k.slice(1)).textContent=st.tasks.filter(t=>t.cat===k).length);
+  renderTasks(); return renderTimeline();
+}
+
+$("#goBtn").onclick=()=>{
+  st.src=$("#src").value; st.tasks=parse(st.src); st.done={}; save();
+  if(!st.tasks.length){ toast("やることを1行ずつ入れてね"); render(); return; }
+  const over=render();
+  say(over.length ? `段取りを組みました。ただ${over.length}件は、きょうの空きに入りきりません🛎️` : `${st.tasks.length}件、すべて今日の中に収まりました。いってらっしゃいませ🛎️`);
+  $("#result").scrollIntoView({behavior:"smooth", block:"start"});
+};
+$("#sampleBtn").onclick=()=>{
+  $("#src").value=["・学年だよりの原稿を学年主任に渡す","・！調査書を校長に回す","・保護者への返信メール（15分）","・成績の入力を仕上げる（60分）","・理科の授業スライドを作る（45分）","・職員会議の資料をまとめる","・帰りに郵便局で切手を買う","・クリーニングを受け取る"].join("\n");
+  say("見本をお預かりしました。「段取りを組む」を押してください");
+};
+$("#clearBtn").onclick=()=>{ $("#src").value=""; st.src=""; st.tasks=[]; st.done={}; save(); render(); say("いらっしゃいませ。本日のやることを、お預かりします🛎️"); };
+$("#copyBtn").onclick=async()=>{
+  const {slots, over}=schedule();
+  const lines=["【きょうの段取り】"];
+  for(const s of slots){
+    if(s.kind==="busy" || !s.items.length) continue;
+    lines.push(`■ ${s.name}（${s.from}〜${s.to}）`);
+    s.items.forEach(it=>lines.push(`- [${st.done[it.t.id+"-"+it.from]?"x":" "}] ${toS(it.from)}〜${toS(it.to)} ${it.t.text}${it.part?"（"+it.part+"）":""}（${CAT[it.t.cat]}）`));
+  }
+  if(over.length){ lines.push("■ 入りきらない"); over.forEach(o=>lines.push(`- [ ] ${o.t.text}（のこり${o.left}分）`)); }
+  const text=lines.join("\n");
+  try{ await navigator.clipboard.writeText(text); }catch(e){ const t=document.createElement("textarea"); t.value=text; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); }
+  toast("コピーしました"); say("メモやToDoアプリに貼ってお使いください📋");
+};
+$("#printBtn").onclick=()=>window.print();
+
+/* ---------- 設定 ---------- */
+function renderSlots(){
+  const tb=$("#slots"); tb.innerHTML="";
+  st.slots.forEach((s,i)=>{
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td><input type="text" value="${esc(s.name)}"></td><td><input type="time" value="${s.from}"> 〜 <input type="time" value="${s.to}"></td>
+      <td><select>${Object.entries(KIND).map(([k,v])=>`<option value="${k}" ${k===s.kind?"selected":""}>${v}</option>`).join("")}</select></td>
+      <td><button class="small">✕</button></td>`;
+    const [nm,fr,to]=tr.querySelectorAll("input"); const sel=tr.querySelector("select");
+    nm.onchange=()=>{ s.name=nm.value.trim()||s.name; save(); render(); };
+    fr.onchange=()=>{ if(fr.value){ s.from=fr.value; sortSlots(); } };
+    to.onchange=()=>{ if(to.value){ s.to=to.value; save(); render(); } };
+    sel.onchange=()=>{ s.kind=sel.value; save(); render(); toast(`「${s.name}」を${KIND[s.kind]}にしました`); };
+    tr.querySelector("button").onclick=()=>{ st.slots.splice(i,1); save(); renderSlots(); render(); };
+    tb.appendChild(tr);
+  });
+}
+function sortSlots(){ st.slots.sort((a,b)=>toM(a.from)-toM(b.from)); save(); renderSlots(); render(); }
+$("#addSlot").onclick=()=>{ const last=st.slots[st.slots.length-1]; const f=last?toM(last.to)+10:540; st.slots.push({name:"空き時間", from:toS(f), to:toS(f+30), kind:"free"}); save(); renderSlots(); render(); };
+$("#resetSlots").onclick=()=>{ if(confirm("時間わりをはじめの形にもどしますか？")){ st.slots=DEFAULT_SLOTS.map(s=>({...s})); save(); renderSlots(); render(); } };
+function bindKw(){
+  $("#kwPass").value=st.kw.pass; $("#kwHome").value=st.kw.home;
+  ["pass","make","home"].forEach(k=>$("#d"+k[0].toUpperCase()+k.slice(1)).value=st.dur[k]);
+  $("#kwPass").onchange=e=>{ st.kw.pass=e.target.value; save(); };
+  $("#kwHome").onchange=e=>{ st.kw.home=e.target.value; save(); };
+  ["pass","make","home"].forEach(k=>$("#d"+k[0].toUpperCase()+k.slice(1)).onchange=e=>{ const v=parseInt(e.target.value,10); if(v>0){ st.dur[k]=v; save(); } });
+}
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("sel",x===b));
+  document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("sel",p.id==="pane-"+b.dataset.pane));
+});
+
+load();
+$("#src").value=st.src||"";
+renderSlots(); bindKw(); render();
+</script>
+<style media="print">
+  .hero,.tabs,#pane-plan>.card:first-child,.cats,#tasks,#tasks+*,footer,button{display:none!important}
+  #result .card:nth-of-type(2){display:none}
+  body{background:#fff;color:#000}
+</style>
+</body>
+</html>
