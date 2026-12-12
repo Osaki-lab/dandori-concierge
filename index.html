@@ -115,7 +115,7 @@ footer{text-align:center;color:var(--sub);font-size:.8rem;margin-top:24px}
         <button id="sampleBtn">見本を入れる</button>
         <button id="clearBtn">空にする</button>
       </div>
-      <p class="muted" style="margin:6px 0 0">「（30分）」のように書くと、かかる時間として使います。行の先頭に「！」か「急ぎ」があると先に入れます。</p>
+      <p class="muted" style="margin:6px 0 0">かかる時間は、やることの言葉から目安を出します。「（30分）」と書けばその時間に。直した時間は覚えて、次から使います。行の先頭に「！」か「急ぎ」があると先に入れます。</p>
     </div>
 
     <div id="result" style="display:none">
@@ -126,7 +126,7 @@ footer{text-align:center;color:var(--sub);font-size:.8rem;margin-top:24px}
       </div>
 
       <div class="card">
-        <div class="row" style="justify-content:space-between"><h2 style="margin:0">仕分け</h2><span class="muted">色のボタンで分け方を、数字で時間を直せます</span></div>
+        <div class="row" style="justify-content:space-between"><h2 style="margin:0">仕分け</h2><span class="muted">色のボタンで分け方を、数字で時間を直せます（直した時間は覚えます）</span></div>
         <div id="tasks"></div>
       </div>
 
@@ -156,7 +156,8 @@ footer{text-align:center;color:var(--sub);font-size:.8rem;margin-top:24px}
       <p class="muted" style="margin-top:0">この言葉が入っていると、その仲間に分けます（読点「、」で区切る）。どれにも当たらないものは「自分で仕上げる」になります。</p>
       <label class="muted">人に渡す</label><input id="kwPass" style="width:100%;margin-bottom:6px">
       <label class="muted">帰りにやる</label><input id="kwHome" style="width:100%;margin-bottom:6px">
-      <div class="row"><span class="muted">決まった時間がないときの目安（分）</span>
+      <div class="row" style="margin-bottom:6px"><button class="small" id="forget">覚えた時間をわすれる</button><span class="muted" id="learnedN"></span></div>
+      <div class="row"><span class="muted">言葉から目安が出ないときの時間（分）</span>
         渡す <input type="number" id="dPass" min="1" style="width:4.6em">
         仕上げ <input type="number" id="dMake" min="1" style="width:4.6em">
         帰り <input type="number" id="dHome" min="1" style="width:4.6em">
@@ -189,7 +190,31 @@ const DEFAULT_KW = {
   pass:"渡す、わたす、提出、送る、送付、返信、返事、連絡、依頼、共有、回す、回覧、配る、配布、届ける、報告、確認してもらう、見てもらう、相談、お願い、メール、電話、伝える",
   home:"帰り、帰りに、買う、買い物、郵便、ポスト、投函、銀行、ATM、コンビニ、受け取り、受取、寄る、持ち帰り、返却、クリーニング、薬局、ガソリン"
 };
-let st = { src:"", tasks:[], slots:DEFAULT_SLOTS.map(s=>({...s})), kw:{...DEFAULT_KW}, dur:{pass:10, make:30, home:15}, done:{} };
+let st = { src:"", tasks:[], slots:DEFAULT_SLOTS.map(s=>({...s})), kw:{...DEFAULT_KW}, dur:{pass:10, make:30, home:15}, done:{}, learned:{} };
+/* かかる時間のおすすめ（上から順に見て、最初に当たったもの） */
+const TIME_RULES = [
+  [/採点|丸つけ|添削/, 60, "採点・添削"],
+  [/通知表|所見|要録|調査書.*(書|作)/, 60, "所見・書類づくり"],
+  [/成績/, 45, "成績の作業"],
+  [/スライド|授業.*(準備|作)|教材|プリント.*作|ワークシート/, 45, "授業・教材の準備"],
+  [/資料|企画|計画|案を|原稿|記事|レポート|まとめ/, 30, "資料・文書づくり"],
+  [/入力|集計|転記|打ち込/, 30, "入力・集計"],
+  [/読む|目を通|チェック|確認/, 15, "読む・確認"],
+  [/返信|返事|メール/, 10, "メール・返信"],
+  [/印刷|コピー|ラミネート|掲示|貼る/, 10, "印刷・掲示"],
+  [/電話|連絡|伝える/, 5, "電話・連絡"],
+  [/渡す|わたす|提出|回す|回覧|届ける|配る/, 5, "手渡し"],
+  [/買う|買い物|郵便|ポスト|投函|銀行|ATM|コンビニ|受け取|クリーニング|薬局/, 15, "帰りの用事"],
+];
+const norm = t => t.replace(/\s+/g,"").replace(/[！!急ぎ至急]/g,"");
+function suggest(text, cat){
+  const n=norm(text);
+  if(st.learned[n]) return {min:st.learned[n], how:"前に直した時間"};
+  const first = {pass:["手渡し","電話・連絡","メール・返信","印刷・掲示"], home:["帰りの用事"]}[cat] || [];
+  const rules=[...TIME_RULES.filter(r=>first.includes(r[2])), ...TIME_RULES.filter(r=>!first.includes(r[2]))];
+  for(const [re,min,label] of rules) if(re.test(text)) return {min, how:`「${label}」の目安`};
+  return {min:st.dur[cat], how:"ふつうの目安"};
+}
 
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(e){} }
 function load(){ try{ const d=JSON.parse(localStorage.getItem(KEY)||"null"); if(d) st={...st, ...d}; }catch(e){} }
@@ -221,7 +246,8 @@ function parse(src){
     const m=line.match(/[（(]\s*(\d+(?:\.\d+)?)\s*(分|min|時間|h)\s*[)）]/i);
     if(m){ min=Math.round(parseFloat(m[1])*(/時間|h/i.test(m[2])?60:1)); line=line.replace(m[0],"").trim(); }
     const c=classify(line);
-    out.push({id:uid(), text:line, cat:c.cat, why:c.why, min:min ?? st.dur[c.cat], setMin:min!=null, urgent});
+    const sg=suggest(line, c.cat);
+    out.push({id:uid(), text:line, cat:c.cat, why:c.why, min:min ?? sg.min, how: min!=null ? "書いてあった時間" : sg.how, setMin:min!=null, urgent});
   }
   return out;
 }
@@ -262,10 +288,10 @@ function renderTasks(){
     const row=document.createElement("div"); row.className="task";
     row.innerHTML=`<button class="chip ${t.cat}" title="押すと分け方が変わります">${CAT[t.cat]}</button>
       <span class="t">${t.urgent?'<span class="urgent">急ぎ </span>':""}${esc(t.text)}${t.why?` <span class="muted">（「${esc(t.why)}」で判断）</span>`:""}</span>
-      <span class="row" style="gap:4px"><input type="number" min="5" step="5" value="${t.min}">分<button class="small" title="消す">✕</button></span>`;
+      <span class="row" style="gap:4px"><input type="number" min="5" step="5" value="${t.min}">分<span class="muted" style="font-size:.75rem">${esc(t.how||"")}</span><button class="small" title="消す">✕</button></span>`;
     const [chip,del]=row.querySelectorAll("button");
-    chip.onclick=()=>{ const order=["pass","make","home"]; t.cat=order[(order.indexOf(t.cat)+1)%3]; t.why=""; if(!t.setMin) t.min=st.dur[t.cat]; save(); render(); };
-    row.querySelector("input").onchange=e=>{ const v=parseInt(e.target.value,10); if(v>0){ t.min=v; t.setMin=true; save(); render(); } };
+    chip.onclick=()=>{ const order=["pass","make","home"]; t.cat=order[(order.indexOf(t.cat)+1)%3]; t.why=""; if(!t.setMin){ const sg=suggest(t.text,t.cat); t.min=sg.min; t.how=sg.how; } save(); render(); };
+    row.querySelector("input").onchange=e=>{ const v=parseInt(e.target.value,10); if(v>0){ t.min=v; t.setMin=true; t.how="自分で直した時間（覚えました）"; st.learned[norm(t.text)]=v; save(); render(); } };
     del.onclick=()=>{ st.tasks=st.tasks.filter(x=>x!==t); save(); render(); };
     box.appendChild(row);
   }
@@ -312,7 +338,7 @@ $("#goBtn").onclick=()=>{
   $("#result").scrollIntoView({behavior:"smooth", block:"start"});
 };
 $("#sampleBtn").onclick=()=>{
-  $("#src").value=["・学年だよりの原稿を学年主任に渡す","・！調査書を校長に回す","・保護者への返信メール（15分）","・成績の入力を仕上げる（60分）","・理科の授業スライドを作る（45分）","・職員会議の資料をまとめる","・帰りに郵便局で切手を買う","・クリーニングを受け取る"].join("\n");
+  $("#src").value=["・学年だよりの原稿を学年主任に渡す","・！調査書を校長に回す","・保護者への返信メール","・成績の入力を仕上げる","・理科の授業スライドを作る（40分）","・職員会議の資料をまとめる","・帰りに郵便局で切手を買う","・クリーニングを受け取る"].join("\n");
   say("見本をお預かりしました。「段取りを組む」を押してください");
 };
 $("#clearBtn").onclick=()=>{ $("#src").value=""; st.src=""; st.tasks=[]; st.done={}; save(); render(); say("いらっしゃいませ。本日のやることを、お預かりします🛎️"); };
@@ -358,7 +384,9 @@ function bindKw(){
   $("#kwHome").onchange=e=>{ st.kw.home=e.target.value; save(); };
   ["pass","make","home"].forEach(k=>$("#d"+k[0].toUpperCase()+k.slice(1)).onchange=e=>{ const v=parseInt(e.target.value,10); if(v>0){ st.dur[k]=v; save(); } });
 }
-document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{
+function renderLearned(){ $("#learnedN").textContent=`いま覚えているのは${Object.keys(st.learned||{}).length}件`; }
+$("#forget").onclick=()=>{ if(confirm("覚えた時間をすべてわすれますか？")){ st.learned={}; save(); renderLearned(); toast("わすれました"); } };
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{ renderLearned();
   document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("sel",x===b));
   document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("sel",p.id==="pane-"+b.dataset.pane));
 });
